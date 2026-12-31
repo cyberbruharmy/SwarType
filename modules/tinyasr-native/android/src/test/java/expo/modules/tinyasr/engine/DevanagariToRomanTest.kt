@@ -193,6 +193,9 @@ class DevanagariToRomanTest {
         failures.add("'$input' -> expected '$expected', got '$actual'")
       }
     }
+    if (failures.isNotEmpty()) {
+      println("DevanagariToRoman mismatches (${failures.size}):\n${failures.joinToString("\n")}")
+    }
     assertEquals("DevanagariToRoman mismatches:\n${failures.joinToString("\n")}", emptyList<String>(), failures)
   }
 

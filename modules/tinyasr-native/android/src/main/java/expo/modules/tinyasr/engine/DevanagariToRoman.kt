@@ -298,12 +298,14 @@ object DevanagariToRoman {
 
     if (units.isEmpty()) return ""
 
-    // Silent 'a' (schwa deletion):
-    // 1. Word-final consonant drops implicit 'a' (unless preceded by a halant cluster at word end, e.g. मित्र -> mitr).
+    // Silent 'a' (schwa deletion) and natural Hinglish word-final 'ा' -> 'a':
+    // 1. Word-final consonant drops implicit 'a', and word-final 'ा' becomes 'a' (e.g. karna, ladka).
     val last = units.last()
     if (last.isConsonant && last.vowelKind == VowelKind.IMPLICIT_A) {
       last.vowelKind = VowelKind.NONE
       last.vowelText = ""
+    } else if (last.isConsonant && last.vowelText == "aa" && last.nasal == null && !last.visarga) {
+      last.vowelText = "a"
     }
 
     // 2. Medial open-syllable schwa deletion: C1(V) + C2(implicit a) + C3(explicit vowel) -> drop C2's 'a'.
