@@ -47,6 +47,7 @@ export const DEFAULT_SETTINGS: DictationSettings = {
   hapticFeedback: true,
   idleUnloadSeconds: 60,
   onboardingCompleted: false,
+  spokenCommandsEnabled: false,
   themeMode: 'system',
   preferredLanguages: [],
 };

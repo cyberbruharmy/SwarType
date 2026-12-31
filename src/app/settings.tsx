@@ -96,6 +96,15 @@ export default function SettingsScreen() {
           value={settings.enableParagraphs}
           onChange={(enableParagraphs) => updateSettings({ enableParagraphs })}
         />
+        <SwitchRow
+          title="Spoken commands"
+          detail="Pause, then say a command on its own"
+          value={settings.spokenCommandsEnabled}
+          onChange={(spokenCommandsEnabled) => updateSettings({ spokenCommandsEnabled })}
+        />
+        <Text style={styles.note}>
+          Commands: “new line” / “नई लाइन”, “new paragraph” / “नया पैराग्राफ”, “delete that” / “यह हटाओ”.
+        </Text>
         <Segmented
           label="Stay ready after dictating"
           options={KEEP_READY}

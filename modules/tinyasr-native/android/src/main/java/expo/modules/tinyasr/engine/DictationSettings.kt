@@ -14,6 +14,7 @@ data class DictationSettings(
   val hapticFeedback: Boolean = true,
   val idleUnloadSeconds: Int = 60,
   val onboardingCompleted: Boolean = false,
+  val spokenCommandsEnabled: Boolean = false,
   val themeMode: String = "system",
   val preferredLanguages: List<String> = emptyList()
 ) {
@@ -28,6 +29,7 @@ data class DictationSettings(
     "hapticFeedback" to hapticFeedback,
     "idleUnloadSeconds" to idleUnloadSeconds,
     "onboardingCompleted" to onboardingCompleted,
+    "spokenCommandsEnabled" to spokenCommandsEnabled,
     "themeMode" to themeMode,
     "preferredLanguages" to preferredLanguages
   )
@@ -45,6 +47,7 @@ data class DictationSettings(
     private const val KEY_HAPTIC = "haptic_feedback"
     private const val KEY_IDLE_UNLOAD = "idle_unload_seconds"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+    private const val KEY_SPOKEN_COMMANDS = "spoken_commands_enabled"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_PREFERRED_LANGUAGES = "preferred_languages"
 
@@ -75,6 +78,7 @@ data class DictationSettings(
         hapticFeedback = p.getBoolean(KEY_HAPTIC, true),
         idleUnloadSeconds = p.getInt(KEY_IDLE_UNLOAD, 60).coerceIn(15, 600),
         onboardingCompleted = p.getBoolean(KEY_ONBOARDING_COMPLETED, false),
+        spokenCommandsEnabled = p.getBoolean(KEY_SPOKEN_COMMANDS, false),
         themeMode = normalizeThemeMode(p.getString(KEY_THEME_MODE, "system")),
         preferredLanguages = parseList(p.getString(KEY_PREFERRED_LANGUAGES, ""))
       )
@@ -99,6 +103,7 @@ data class DictationSettings(
         idleUnloadSeconds = ((patch["idleUnloadSeconds"] as? Number)?.toInt()
           ?: current.idleUnloadSeconds).coerceIn(15, 600),
         onboardingCompleted = (patch["onboardingCompleted"] as? Boolean) ?: current.onboardingCompleted,
+        spokenCommandsEnabled = (patch["spokenCommandsEnabled"] as? Boolean) ?: current.spokenCommandsEnabled,
         themeMode = if (patch.containsKey("themeMode")) {
           normalizeThemeMode(patch["themeMode"] as? String)
         } else {
@@ -117,6 +122,7 @@ data class DictationSettings(
         .putBoolean(KEY_HAPTIC, next.hapticFeedback)
         .putInt(KEY_IDLE_UNLOAD, next.idleUnloadSeconds)
         .putBoolean(KEY_ONBOARDING_COMPLETED, next.onboardingCompleted)
+        .putBoolean(KEY_SPOKEN_COMMANDS, next.spokenCommandsEnabled)
         .putString(KEY_THEME_MODE, next.themeMode)
         .putString(KEY_PREFERRED_LANGUAGES, next.preferredLanguages.joinToString(","))
         .apply()

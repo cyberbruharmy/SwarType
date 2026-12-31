@@ -53,6 +53,7 @@ export interface DictationSettings {
   hapticFeedback: boolean;
   idleUnloadSeconds: number;
   onboardingCompleted: boolean;
+  spokenCommandsEnabled: boolean;
   themeMode: ThemeMode;
   preferredLanguages: string[];
 }

@@ -1,6 +1,7 @@
 package expo.modules.tinyasr.ime
 
 import android.view.inputmethod.InputConnection
+import expo.modules.tinyasr.engine.SpokenCommands
 import expo.modules.tinyasr.engine.TranscriptAssembler
 import expo.modules.tinyasr.engine.TranscriptDelta
 
@@ -12,14 +13,26 @@ import expo.modules.tinyasr.engine.TranscriptDelta
  */
 internal class DictationEditor(private val connection: () -> InputConnection?) {
   private val inserted = StringBuilder()
+  private var previousCommitted = ""
   private var composing = ""
   private var prefix: String? = null
 
   val canUndo: Boolean
     get() = inserted.isNotEmpty() && composing.isEmpty()
 
-  /** Forgets the previous dictation; nothing in the text field changes. */
+  /** Forgets the previous dictation for Undo, keeping history for "delete that" in this field. */
   fun reset() {
+    if (inserted.isNotEmpty()) {
+      previousCommitted += inserted.toString()
+      inserted.setLength(0)
+    }
+    composing = ""
+    prefix = null
+  }
+
+  /** Clears all remembered text (e.g. when leaving the field or editing manually). */
+  fun clearHistory() {
+    previousCommitted = ""
     inserted.setLength(0)
     composing = ""
     prefix = null
@@ -62,6 +75,58 @@ internal class DictationEditor(private val connection: () -> InputConnection?) {
   fun dropUnconfirmed() {
     connection()?.let { clearComposing(it) }
     composing = ""
+  }
+
+  /** Commits text verbatim (used for spoken commands like newlines). */
+  fun commitRaw(text: String) {
+    if (text.isEmpty()) return
+    val ic = connection() ?: return
+    ic.beginBatchEdit()
+    try {
+      clearComposing(ic)
+      ic.commitText(text, 1)
+      inserted.append(text)
+    } finally {
+      ic.endBatchEdit()
+    }
+  }
+
+  /**
+   * Removes only the last sentence SwarType wrote, verifying the text before the cursor first.
+   * Returns false if nothing was written by SwarType or the user edited the text.
+   */
+  fun deleteLastSentence(): Boolean {
+    val ic = connection() ?: return false
+    ic.beginBatchEdit()
+    try {
+      clearComposing(ic)
+      if (inserted.isNotEmpty()) {
+        val current = inserted.toString()
+        val before = ic.getTextBeforeCursor(current.length, 0)?.toString()
+        if (before != current) return false
+        val remaining = SpokenCommands.removeLastSentence(current)
+        val toDelete = current.length - remaining.length
+        if (toDelete <= 0) return false
+        ic.deleteSurroundingText(toDelete, 0)
+        inserted.setLength(0)
+        inserted.append(remaining)
+        if (remaining.isEmpty()) prefix = null
+        return true
+      }
+      if (previousCommitted.isNotEmpty()) {
+        val before = ic.getTextBeforeCursor(previousCommitted.length, 0)?.toString()
+        if (before != previousCommitted) return false
+        val remaining = SpokenCommands.removeLastSentence(previousCommitted)
+        val toDelete = previousCommitted.length - remaining.length
+        if (toDelete <= 0) return false
+        ic.deleteSurroundingText(toDelete, 0)
+        previousCommitted = remaining
+        return true
+      }
+      return false
+    } finally {
+      ic.endBatchEdit()
+    }
   }
 
   /** Removes the whole dictation. Returns false when the text has changed since. */

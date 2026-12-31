@@ -24,6 +24,8 @@ import expo.modules.tinyasr.engine.DictationSettings
 import expo.modules.tinyasr.engine.LanguageChoice
 import expo.modules.tinyasr.engine.ModelCatalogNative
 import expo.modules.tinyasr.engine.PersonalDictionaryStore
+import expo.modules.tinyasr.engine.SpokenCommand
+import expo.modules.tinyasr.engine.SpokenCommands
 import expo.modules.tinyasr.engine.TextPolisher
 import expo.modules.tinyasr.engine.TinyAsrEngine
 import expo.modules.tinyasr.engine.TranscriptDelta
@@ -47,6 +49,8 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
 
   /** Runs once the last words are in the text field, e.g. "send" tapped while still speaking. */
   private var afterFinish: (() -> Unit)? = null
+  private var spokenCommandsEnabled = false
+  private var commandExecutedInSession = false
 
   override fun onCreate() {
     super.onCreate()
@@ -80,7 +84,7 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
 
     // Rebuilt on every appearance so theme changes made in the app show up right away.
     setInputView(buildKeyboard())
-    editor.reset()
+    editor.clearHistory()
     keyboard?.showEnterKey(enterKeyFor(info))
     refreshLanguage()
     if (refreshNotice() && DictationSettings.load(this).autoStartListening && !isPasswordField(info)) {
@@ -129,7 +133,7 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
       cancelListening()
       return
     }
-    forgetDictation()
+    forgetDictation(clearHistory = true)
     currentInputConnection?.commitText(" ", 1)
   }
 
@@ -139,12 +143,12 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
       stopEngine()
       editor.dropUnconfirmed()
     }
-    forgetDictation()
+    forgetDictation(clearHistory = true)
     sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
   }
 
   override fun onEnter() = whenFinished {
-    forgetDictation()
+    forgetDictation(clearHistory = true)
     if (!sendDefaultEditorAction(true)) {
       sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
     }
@@ -209,6 +213,8 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
     if (!refreshNotice()) return
     val settings = DictationSettings.load(this)
     forgetDictation()
+    spokenCommandsEnabled = settings.spokenCommandsEnabled
+    commandExecutedInSession = false
     detectedLanguage = null
     afterFinish = null
     refreshLanguage()
@@ -259,8 +265,26 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
   private fun onSessionEnded(completed: Boolean, finalText: String? = null) {
     if (phase == Phase.IDLE) return
     session++
+    if (completed && finalText != null && spokenCommandsEnabled && !commandExecutedInSession) {
+      val cmd = SpokenCommands.matchStandalone(finalText)
+      if (cmd != null) {
+        commandExecutedInSession = true
+        editor.undo()
+        applySpokenCommand(cmd)
+        setPhase(Phase.IDLE)
+        keyboard?.showUndo(editor.canUndo)
+        val next = afterFinish
+        afterFinish = null
+        if (next != null) {
+          next()
+        } else if (DictationSettings.load(this).autoSwitchBack) {
+          switchToPreviousKeyboard()
+        }
+        return
+      }
+    }
     editor.finish()
-    if (completed && finalText != null) {
+    if (completed && finalText != null && !commandExecutedInSession) {
       val entries = PersonalDictionaryStore.load(this)
       if (entries.isNotEmpty()) {
         val polished = TextPolisher.polish(finalText, entries)
@@ -289,8 +313,16 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
     }
   }
 
-  private fun forgetDictation() {
-    editor.reset()
+  private fun applySpokenCommand(cmd: SpokenCommand) {
+    when (cmd) {
+      SpokenCommand.NEW_LINE -> editor.commitRaw("\n")
+      SpokenCommand.NEW_PARAGRAPH -> editor.commitRaw("\n\n")
+      SpokenCommand.DELETE_THAT -> editor.deleteLastSentence()
+    }
+  }
+
+  private fun forgetDictation(clearHistory: Boolean = false) {
+    if (clearHistory) editor.clearHistory() else editor.reset()
     keyboard?.showUndo(false)
   }
 
@@ -321,7 +353,22 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
 
     override fun onAudioLevel(level: Float) = onMain { keyboard?.showLevel(level) }
 
-    override fun onDelta(delta: TranscriptDelta) = onMain { editor.apply(delta) }
+    override fun onDelta(delta: TranscriptDelta) = onMain {
+      if (spokenCommandsEnabled) {
+        if (delta.newlyCommittedText.isNotEmpty() && delta.currentPartialText.isEmpty()) {
+          val cmd = SpokenCommands.matchStandalone(delta.newlyCommittedText)
+          if (cmd != null) {
+            commandExecutedInSession = true
+            applySpokenCommand(cmd)
+            return@onMain
+          }
+        }
+        if (delta.replacedAllCommittedText != null && commandExecutedInSession) {
+          return@onMain
+        }
+      }
+      editor.apply(delta)
+    }
 
     override fun onFinalized(fullText: String, reason: String) = onMain {
       onSessionEnded(completed = true, finalText = fullText)

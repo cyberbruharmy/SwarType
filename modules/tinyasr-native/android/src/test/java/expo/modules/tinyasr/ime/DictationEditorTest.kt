@@ -139,4 +139,29 @@ class DictationEditorTest {
     editor.apply(delta(replace = "Open Zscaler."))
     assertEquals("Open zee scaler. now", field.content)
   }
+
+  @Test
+  fun deleteLastSentenceRemovesOnlyLastSentenceWrittenBySwarType() {
+    val field = FakeField("Existing.")
+    val editor = DictationEditor { field.connection }
+    editor.apply(delta(commit = "First sentence. Second sentence."))
+    editor.finish()
+    assertTrue(editor.deleteLastSentence())
+    assertEquals("Existing. First sentence.", field.content)
+  }
+
+  @Test
+  fun deleteLastSentenceWorksAcrossConsecutiveDictationsAndNeverDeletesUserEdits() {
+    val field = FakeField()
+    val editor = DictationEditor { field.connection }
+    editor.apply(delta(commit = "One. Two."))
+    editor.finish()
+    editor.reset()
+    assertTrue(editor.deleteLastSentence())
+    assertEquals("One.", field.content)
+
+    field.text += " User text."
+    assertFalse(editor.deleteLastSentence())
+    assertEquals("One. User text.", field.content)
+  }
 }
