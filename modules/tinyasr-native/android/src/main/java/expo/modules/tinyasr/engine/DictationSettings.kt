@@ -12,6 +12,7 @@ data class DictationSettings(
   val beamWidth: Int = 4,
   val enableParagraphs: Boolean = true,
   val hapticFeedback: Boolean = true,
+  val hindiScript: String = SCRIPT_DEVANAGARI,
   val idleUnloadSeconds: Int = 60,
   val onboardingCompleted: Boolean = false,
   val spokenCommandsEnabled: Boolean = false,
@@ -27,6 +28,7 @@ data class DictationSettings(
     "beamWidth" to beamWidth,
     "enableParagraphs" to enableParagraphs,
     "hapticFeedback" to hapticFeedback,
+    "hindiScript" to hindiScript,
     "idleUnloadSeconds" to idleUnloadSeconds,
     "onboardingCompleted" to onboardingCompleted,
     "spokenCommandsEnabled" to spokenCommandsEnabled,
@@ -36,6 +38,8 @@ data class DictationSettings(
 
   companion object {
     const val LANG_AUTO = "auto"
+    const val SCRIPT_DEVANAGARI = "devanagari"
+    const val SCRIPT_ROMAN = "roman"
     private const val PREFS_NAME = "swartype_prefs"
     private const val KEY_ACTIVE_PACK = "active_pack_file"
     private const val KEY_ACTIVE_LANG = "active_language"
@@ -45,6 +49,7 @@ data class DictationSettings(
     private const val KEY_BEAM_WIDTH = "beam_width"
     private const val KEY_ENABLE_PARAGRAPHS = "enable_paragraphs"
     private const val KEY_HAPTIC = "haptic_feedback"
+    private const val KEY_HINDI_SCRIPT = "hindi_script"
     private const val KEY_IDLE_UNLOAD = "idle_unload_seconds"
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     private const val KEY_SPOKEN_COMMANDS = "spoken_commands_enabled"
@@ -58,6 +63,11 @@ data class DictationSettings(
       "light" -> "light"
       "dark" -> "dark"
       else -> "system"
+    }
+
+    private fun normalizeHindiScript(raw: String?): String = when (raw?.lowercase()) {
+      SCRIPT_ROMAN -> SCRIPT_ROMAN
+      else -> SCRIPT_DEVANAGARI
     }
 
     private fun parseList(raw: String?): List<String> {
@@ -76,6 +86,7 @@ data class DictationSettings(
         beamWidth = p.getInt(KEY_BEAM_WIDTH, 4).coerceIn(1, 8),
         enableParagraphs = p.getBoolean(KEY_ENABLE_PARAGRAPHS, true),
         hapticFeedback = p.getBoolean(KEY_HAPTIC, true),
+        hindiScript = normalizeHindiScript(p.getString(KEY_HINDI_SCRIPT, SCRIPT_DEVANAGARI)),
         idleUnloadSeconds = p.getInt(KEY_IDLE_UNLOAD, 60).coerceIn(15, 600),
         onboardingCompleted = p.getBoolean(KEY_ONBOARDING_COMPLETED, false),
         spokenCommandsEnabled = p.getBoolean(KEY_SPOKEN_COMMANDS, false),
@@ -100,6 +111,11 @@ data class DictationSettings(
         beamWidth = ((patch["beamWidth"] as? Number)?.toInt() ?: current.beamWidth).coerceIn(1, 8),
         enableParagraphs = (patch["enableParagraphs"] as? Boolean) ?: current.enableParagraphs,
         hapticFeedback = (patch["hapticFeedback"] as? Boolean) ?: current.hapticFeedback,
+        hindiScript = if (patch.containsKey("hindiScript")) {
+          normalizeHindiScript(patch["hindiScript"] as? String)
+        } else {
+          current.hindiScript
+        },
         idleUnloadSeconds = ((patch["idleUnloadSeconds"] as? Number)?.toInt()
           ?: current.idleUnloadSeconds).coerceIn(15, 600),
         onboardingCompleted = (patch["onboardingCompleted"] as? Boolean) ?: current.onboardingCompleted,
@@ -120,6 +136,7 @@ data class DictationSettings(
         .putInt(KEY_BEAM_WIDTH, next.beamWidth)
         .putBoolean(KEY_ENABLE_PARAGRAPHS, next.enableParagraphs)
         .putBoolean(KEY_HAPTIC, next.hapticFeedback)
+        .putString(KEY_HINDI_SCRIPT, next.hindiScript)
         .putInt(KEY_IDLE_UNLOAD, next.idleUnloadSeconds)
         .putBoolean(KEY_ONBOARDING_COMPLETED, next.onboardingCompleted)
         .putBoolean(KEY_SPOKEN_COMMANDS, next.spokenCommandsEnabled)

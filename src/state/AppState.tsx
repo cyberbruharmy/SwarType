@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: DictationSettings = {
   beamWidth: 4,
   enableParagraphs: true,
   hapticFeedback: true,
+  hindiScript: 'devanagari',
   idleUnloadSeconds: 60,
   onboardingCompleted: false,
   spokenCommandsEnabled: false,

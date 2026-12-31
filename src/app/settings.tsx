@@ -1,5 +1,5 @@
 import { getNativeModule } from '@native';
-import type { ThemeMode } from '@native';
+import type { HindiScript, ThemeMode } from '@native';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Linking, ScrollView, Text } from 'react-native';
@@ -19,6 +19,11 @@ const THEMES: { label: string; value: ThemeMode }[] = [
   { label: 'System', value: 'system' },
   { label: 'Light', value: 'light' },
   { label: 'Dark', value: 'dark' },
+];
+
+const HINDI_SCRIPTS: { label: string; value: HindiScript }[] = [
+  { label: 'हिन्दी', value: 'devanagari' },
+  { label: 'Roman', value: 'roman' },
 ];
 
 const KEEP_READY = [
@@ -104,6 +109,15 @@ export default function SettingsScreen() {
         />
         <Text style={styles.note}>
           Commands: “new line” / “नई लाइन”, “new paragraph” / “नया पैराग्राफ”, “delete that” / “यह हटाओ”.
+        </Text>
+        <Segmented
+          label="Hindi output"
+          options={HINDI_SCRIPTS}
+          value={settings.hindiScript}
+          onChange={(hindiScript) => updateSettings({ hindiScript })}
+        />
+        <Text style={styles.note}>
+          Auto-detect picks one language per dictation, so heavily mixed Hinglish can still be wrong.
         </Text>
         <Segmented
           label="Stay ready after dictating"

@@ -10,6 +10,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.content.ContextCompat
+import expo.modules.tinyasr.engine.DevanagariToRoman
 import expo.modules.tinyasr.engine.DictationListener
 import expo.modules.tinyasr.engine.DictationSettings
 import expo.modules.tinyasr.engine.ModelCatalogNative
@@ -103,8 +104,14 @@ class SwarTypeRecognitionService : RecognitionService() {
           if (speechStarted) {
             safeCall { cb.endOfSpeech() }
           }
+          val currentSettings = DictationSettings.load(this@SwarTypeRecognitionService)
+          val romanized = if (currentSettings.hindiScript == DictationSettings.SCRIPT_ROMAN) {
+            DevanagariToRoman.convert(fullText)
+          } else {
+            fullText
+          }
           val polished = TextPolisher.polish(
-            fullText,
+            romanized,
             PersonalDictionaryStore.load(this@SwarTypeRecognitionService)
           )
           val trimmed = polished.trim()

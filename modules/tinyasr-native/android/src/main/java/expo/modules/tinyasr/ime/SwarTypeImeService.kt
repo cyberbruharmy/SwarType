@@ -19,6 +19,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import expo.modules.tinyasr.R
+import expo.modules.tinyasr.engine.DevanagariToRoman
 import expo.modules.tinyasr.engine.DictationListener
 import expo.modules.tinyasr.engine.DictationSettings
 import expo.modules.tinyasr.engine.LanguageChoice
@@ -285,21 +286,25 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
     }
     editor.finish()
     if (completed && finalText != null && !commandExecutedInSession) {
+      val settings = DictationSettings.load(this)
+      val romanized = if (settings.hindiScript == DictationSettings.SCRIPT_ROMAN) {
+        DevanagariToRoman.convert(finalText)
+      } else {
+        finalText
+      }
       val entries = PersonalDictionaryStore.load(this)
-      if (entries.isNotEmpty()) {
-        val polished = TextPolisher.polish(finalText, entries)
-        if (polished != finalText) {
-          editor.apply(
-            TranscriptDelta(
-              newlyCommittedText = "",
-              replacedAllCommittedText = polished,
-              currentPartialText = "",
-              fullText = polished,
-              endOfTurnDetected = false,
-              endOfTurnProbability = 0.0
-            )
+      val polished = if (entries.isNotEmpty()) TextPolisher.polish(romanized, entries) else romanized
+      if (polished != finalText) {
+        editor.apply(
+          TranscriptDelta(
+            newlyCommittedText = "",
+            replacedAllCommittedText = polished,
+            currentPartialText = "",
+            fullText = polished,
+            endOfTurnDetected = false,
+            endOfTurnProbability = 0.0
           )
-        }
+        )
       }
     }
     setPhase(Phase.IDLE)

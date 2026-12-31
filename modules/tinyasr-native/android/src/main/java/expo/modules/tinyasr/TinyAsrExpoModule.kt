@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.tinyasr.engine.DevanagariToRoman
 import expo.modules.tinyasr.engine.DictationListener
 import expo.modules.tinyasr.engine.DictationSettings
 import expo.modules.tinyasr.engine.DictionaryEntry
@@ -376,7 +377,13 @@ class TinyAsrExpoModule : Module() {
           }
 
           override fun onFinalized(fullText: String, reason: String) {
-            val polished = TextPolisher.polish(fullText, PersonalDictionaryStore.load(context))
+            val currentSettings = DictationSettings.load(context)
+            val romanized = if (currentSettings.hindiScript == DictationSettings.SCRIPT_ROMAN) {
+              DevanagariToRoman.convert(fullText)
+            } else {
+              fullText
+            }
+            val polished = TextPolisher.polish(romanized, PersonalDictionaryStore.load(context))
             sendEvent(
               "onDictationFinalized",
               mapOf("fullText" to polished, "reason" to reason)

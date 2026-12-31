@@ -36,6 +36,7 @@ export interface InstalledModel {
 }
 
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type HindiScript = 'devanagari' | 'roman';
 
 export interface DictionaryEntry {
   heardAs: string;
@@ -51,6 +52,7 @@ export interface DictationSettings {
   beamWidth: number;
   enableParagraphs: boolean;
   hapticFeedback: boolean;
+  hindiScript: HindiScript;
   idleUnloadSeconds: number;
   onboardingCompleted: boolean;
   spokenCommandsEnabled: boolean;
