@@ -23,6 +23,8 @@ import expo.modules.tinyasr.engine.DictationListener
 import expo.modules.tinyasr.engine.DictationSettings
 import expo.modules.tinyasr.engine.LanguageChoice
 import expo.modules.tinyasr.engine.ModelCatalogNative
+import expo.modules.tinyasr.engine.PersonalDictionaryStore
+import expo.modules.tinyasr.engine.TextPolisher
 import expo.modules.tinyasr.engine.TinyAsrEngine
 import expo.modules.tinyasr.engine.TranscriptDelta
 
@@ -254,10 +256,28 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
     if (phase != Phase.FINISHING) finishListening()
   }
 
-  private fun onSessionEnded(completed: Boolean) {
+  private fun onSessionEnded(completed: Boolean, finalText: String? = null) {
     if (phase == Phase.IDLE) return
     session++
     editor.finish()
+    if (completed && finalText != null) {
+      val entries = PersonalDictionaryStore.load(this)
+      if (entries.isNotEmpty()) {
+        val polished = TextPolisher.polish(finalText, entries)
+        if (polished != finalText) {
+          editor.apply(
+            TranscriptDelta(
+              newlyCommittedText = "",
+              replacedAllCommittedText = polished,
+              currentPartialText = "",
+              fullText = polished,
+              endOfTurnDetected = false,
+              endOfTurnProbability = 0.0
+            )
+          )
+        }
+      }
+    }
     setPhase(Phase.IDLE)
     keyboard?.showUndo(editor.canUndo)
     val next = afterFinish
@@ -304,7 +324,7 @@ class SwarTypeImeService : InputMethodService(), VoiceKeyboardView.Actions {
     override fun onDelta(delta: TranscriptDelta) = onMain { editor.apply(delta) }
 
     override fun onFinalized(fullText: String, reason: String) = onMain {
-      onSessionEnded(completed = true)
+      onSessionEnded(completed = true, finalText = fullText)
     }
 
     override fun onError(message: String) = onMain {

@@ -37,6 +37,11 @@ export interface InstalledModel {
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+export interface DictionaryEntry {
+  heardAs: string;
+  writeAs: string;
+}
+
 export interface DictationSettings {
   activePackFile: string;
   activeLanguage: string;
@@ -102,6 +107,10 @@ interface TinyAsrNativeModuleInterface {
   deleteModel(fileName: string): Promise<boolean>;
   getSettings(): Promise<DictationSettings>;
   updateSettings(patch: Partial<DictationSettings>): Promise<DictationSettings>;
+  getDictionary(): Promise<DictionaryEntry[]>;
+  saveDictionary(entries: DictionaryEntry[]): Promise<DictionaryEntry[]>;
+  exportDictionary(): Promise<boolean>;
+  importDictionary(): Promise<DictionaryEntry[] | null>;
   warmUpModel(packFile?: string | null): Promise<string[]>;
   unloadModel(): boolean;
   startSandboxDictation(packFile?: string | null, language?: string | null): boolean;

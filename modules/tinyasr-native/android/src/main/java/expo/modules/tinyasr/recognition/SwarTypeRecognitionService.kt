@@ -13,6 +13,8 @@ import androidx.core.content.ContextCompat
 import expo.modules.tinyasr.engine.DictationListener
 import expo.modules.tinyasr.engine.DictationSettings
 import expo.modules.tinyasr.engine.ModelCatalogNative
+import expo.modules.tinyasr.engine.PersonalDictionaryStore
+import expo.modules.tinyasr.engine.TextPolisher
 import expo.modules.tinyasr.engine.TinyAsrEngine
 import expo.modules.tinyasr.engine.TranscriptDelta
 
@@ -101,7 +103,11 @@ class SwarTypeRecognitionService : RecognitionService() {
           if (speechStarted) {
             safeCall { cb.endOfSpeech() }
           }
-          val trimmed = fullText.trim()
+          val polished = TextPolisher.polish(
+            fullText,
+            PersonalDictionaryStore.load(this@SwarTypeRecognitionService)
+          )
+          val trimmed = polished.trim()
           if (trimmed.isEmpty()) {
             safeCall { cb.error(SpeechRecognizer.ERROR_NO_MATCH) }
           } else {

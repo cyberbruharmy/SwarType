@@ -1,9 +1,11 @@
 package expo.modules.tinyasr
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -13,7 +15,10 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.tinyasr.engine.DictationListener
 import expo.modules.tinyasr.engine.DictationSettings
+import expo.modules.tinyasr.engine.DictionaryEntry
 import expo.modules.tinyasr.engine.ModelManager
+import expo.modules.tinyasr.engine.PersonalDictionaryStore
+import expo.modules.tinyasr.engine.TextPolisher
 import expo.modules.tinyasr.engine.TinyAsrEngine
 import expo.modules.tinyasr.engine.TranscriptDelta
 import java.util.concurrent.Executors
@@ -24,6 +29,9 @@ class TinyAsrExpoModule : Module() {
   /** The engine is shared with the voice keyboard, so only stop dictations started from here. */
   @Volatile
   private var ownsDictation = false
+
+  private var pendingExportPromise: Promise? = null
+  private var pendingImportPromise: Promise? = null
 
   private val context: Context
     get() = appContext.reactContext
@@ -225,6 +233,104 @@ class TinyAsrExpoModule : Module() {
       DictationSettings.update(context, patch).toMap()
     }
 
+    AsyncFunction("getDictionary") {
+      PersonalDictionaryStore.load(context).map {
+        mapOf("heardAs" to it.heardAs, "writeAs" to it.writeAs)
+      }
+    }
+
+    AsyncFunction("saveDictionary") { rawEntries: List<Map<String, Any?>> ->
+      val parsed = rawEntries.mapNotNull { item ->
+        val heard = item["heardAs"]?.toString()?.trim().orEmpty()
+        val write = item["writeAs"]?.toString()?.trim().orEmpty()
+        if (heard.isEmpty() || write.isEmpty()) null else DictionaryEntry(heard, write)
+      }
+      PersonalDictionaryStore.save(context, parsed).map {
+        mapOf("heardAs" to it.heardAs, "writeAs" to it.writeAs)
+      }
+    }
+
+    AsyncFunction("exportDictionary") { promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.reject("ERR_NO_ACTIVITY", "No active screen to open file picker", null)
+        return@AsyncFunction
+      }
+      pendingExportPromise?.reject("ERR_CANCELLED", "Superseded by another export", null)
+      pendingExportPromise = promise
+      val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "application/json"
+        putExtra(Intent.EXTRA_TITLE, "swartype-dictionary.json")
+      }
+      activity.startActivityForResult(intent, REQ_EXPORT_DICTIONARY)
+    }
+
+    AsyncFunction("importDictionary") { promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.reject("ERR_NO_ACTIVITY", "No active screen to open file picker", null)
+        return@AsyncFunction
+      }
+      pendingImportPromise?.reject("ERR_CANCELLED", "Superseded by another import", null)
+      pendingImportPromise = promise
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        addCategory(Intent.CATEGORY_OPENABLE)
+        type = "*/*"
+        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain"))
+      }
+      activity.startActivityForResult(intent, REQ_IMPORT_DICTIONARY)
+    }
+
+    OnActivityResult { _, payload ->
+      when (payload.requestCode) {
+        REQ_EXPORT_DICTIONARY -> {
+          val promise = pendingExportPromise ?: return@OnActivityResult
+          pendingExportPromise = null
+          val uri: Uri? = payload.data?.data
+          if (payload.resultCode != Activity.RESULT_OK || uri == null) {
+            promise.resolve(false)
+            return@OnActivityResult
+          }
+          try {
+            val json = PersonalDictionaryStore.toJson(PersonalDictionaryStore.load(context))
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+              out.write(json.toByteArray(Charsets.UTF_8))
+              out.flush()
+            } ?: throw IllegalStateException("Could not open destination file")
+            promise.resolve(true)
+          } catch (t: Throwable) {
+            promise.reject("ERR_EXPORT_FAILED", t.message ?: "Export failed", t)
+          }
+        }
+        REQ_IMPORT_DICTIONARY -> {
+          val promise = pendingImportPromise ?: return@OnActivityResult
+          pendingImportPromise = null
+          val uri: Uri? = payload.data?.data
+          if (payload.resultCode != Activity.RESULT_OK || uri == null) {
+            promise.resolve(null)
+            return@OnActivityResult
+          }
+          try {
+            val text = context.contentResolver.openInputStream(uri)?.use { input ->
+              input.bufferedReader(Charsets.UTF_8).readText()
+            } ?: throw IllegalStateException("Could not read selected file")
+            val imported = PersonalDictionaryStore.fromJson(text)
+            val existing = PersonalDictionaryStore.load(context)
+            val merged = LinkedHashMap<String, DictionaryEntry>()
+            for (e in existing) merged[e.heardAs.lowercase()] = e
+            for (e in imported) merged[e.heardAs.lowercase()] = e
+            val saved = PersonalDictionaryStore.save(context, merged.values.toList())
+            promise.resolve(
+              saved.map { mapOf("heardAs" to it.heardAs, "writeAs" to it.writeAs) }
+            )
+          } catch (t: Throwable) {
+            promise.reject("ERR_IMPORT_FAILED", t.message ?: "Import failed", t)
+          }
+        }
+      }
+    }
+
     AsyncFunction("warmUpModel") { packFile: String?, promise: Promise ->
       engine.warmUp(packFile) { result ->
         result.fold(
@@ -270,9 +376,10 @@ class TinyAsrExpoModule : Module() {
           }
 
           override fun onFinalized(fullText: String, reason: String) {
+            val polished = TextPolisher.polish(fullText, PersonalDictionaryStore.load(context))
             sendEvent(
               "onDictationFinalized",
-              mapOf("fullText" to fullText, "reason" to reason)
+              mapOf("fullText" to polished, "reason" to reason)
             )
           }
 
@@ -299,5 +406,10 @@ class TinyAsrExpoModule : Module() {
     OnDestroy {
       if (ownsDictation) engine.cancelDictation()
     }
+  }
+
+  companion object {
+    private const val REQ_EXPORT_DICTIONARY = 4101
+    private const val REQ_IMPORT_DICTIONARY = 4102
   }
 }

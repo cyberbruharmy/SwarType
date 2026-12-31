@@ -114,4 +114,29 @@ class DictationEditorTest {
     editor.dropUnconfirmed()
     assertEquals("Hello", field.content)
   }
+
+  @Test
+  fun polishedRewriteReplacesDictationAndUndoRemovesItCompletely() {
+    val field = FakeField("Hi.")
+    val editor = DictationEditor { field.connection }
+    editor.apply(delta(commit = "Open zee scaler."))
+    editor.finish()
+    editor.apply(delta(replace = "Open Zscaler."))
+    assertEquals("Hi. Open Zscaler.", field.content)
+    assertTrue(editor.canUndo)
+    assertTrue(editor.undo())
+    assertEquals("Hi.", field.content)
+    assertFalse(editor.canUndo)
+  }
+
+  @Test
+  fun polishedRewriteSkipsIfUserMovedCursorOrEditedText() {
+    val field = FakeField()
+    val editor = DictationEditor { field.connection }
+    editor.apply(delta(commit = "Open zee scaler."))
+    editor.finish()
+    field.text += " now"
+    editor.apply(delta(replace = "Open Zscaler."))
+    assertEquals("Open zee scaler. now", field.content)
+  }
 }

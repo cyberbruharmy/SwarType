@@ -43,6 +43,12 @@ export default function SettingsScreen() {
           trailing={<Chevron />}
           onPress={() => router.push('/languages')}
         />
+        <Row
+          title="My words"
+          detail="Fix names and technical terms"
+          trailing={<Chevron />}
+          onPress={() => router.push('/dictionary')}
+        />
       </Section>
 
       <Section title="Voice keyboard">
